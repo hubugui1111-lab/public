@@ -1,0 +1,31 @@
+name: synthetic-one-use-state-key-benchmark
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/synthetic-one-use-state-key-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: hubugui1111-lab/certskip-comet-compare-20261009
+          ref: fcdd25a55d0eea68d604301dd441e43973e805ee
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: private-research
+          persist-credentials: false
+      - name: Build synthetic benchmark
+        run: |
+          g++ -O3 -DNDEBUG -Wno-deprecated-declarations -std=c++17 -pthread private-research/experiments/one_use_tree_key_selector_20261127.cpp -lcrypto -o /tmp/state-key-bench
+      - name: Benchmark preprocessed selection and traversal
+        run: |
+          lscpu | grep -E 'Model name:|^CPU\(s\):'
+          /tmp/state-key-bench selector 16896 12
+          /tmp/state-key-bench selector 22 22
+          /tmp/state-key-bench fsm 3072 768 3 12
+          /tmp/state-key-bench fsm 1 22 17 11
+          /tmp/state-key-bench fsm 32 16896 3 12
