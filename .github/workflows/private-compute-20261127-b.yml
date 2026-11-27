@@ -1,0 +1,49 @@
+name: private-compute-20261127-b
+on:
+  push:
+    paths:
+      - '.github/workflows/private-compute-20261127-b.yml'
+permissions:
+  contents: read
+jobs:
+  compute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: hubugui1111-lab/tda-ppml-research
+          ref: def0ae591acec378eecbf30786d742ed789006d6
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: private-work
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/compute27b"
+          python3 -m venv "$RUNNER_TEMP/compute27b/venv"
+          "$RUNNER_TEMP/compute27b/venv/bin/python" -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu > "$RUNNER_TEMP/compute27b/install.log" 2>&1
+          "$RUNNER_TEMP/compute27b/venv/bin/python" -m pip install --disable-pip-version-check numpy==1.26.4 pyarrow==17.0.0 pandas==2.2.3 transformers==4.41.2 datasets==2.21.0 >> "$RUNNER_TEMP/compute27b/install.log" 2>&1
+      - name: Calculate privately
+        env:
+          OUT_DIR: ${{ runner.temp }}/compute27b
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/compute27b/venv/bin/python" private-work/scripts/scratch_20261127_b.py > "$RUNNER_TEMP/compute27b/run.log" 2>&1
+      - name: Encrypted handoff
+        if: always()
+        shell: bash
+        run: |
+          if test -f "$RUNNER_TEMP/compute27b/result.enc"; then
+            printf 'ENCRYPTED_RESULT='
+            cat "$RUNNER_TEMP/compute27b/result.enc"
+            printf '\n'
+          fi
+      - name: Clean workspace
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/compute27b" private-work
