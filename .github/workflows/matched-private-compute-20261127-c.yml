@@ -1,0 +1,97 @@
+name: matched-private-compute-20261127-c
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/matched-private-compute-20261127-c.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: hubugui1111-lab/tda-ppml-research
+          ref: abdc207a5c2418dee287b49a8ecdf1ec33f51f4d
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: private-work
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: benchmarks/ffn_carryfree_20261127
+      - name: Prepare pinned backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/cf27"
+          {
+            git init -q "$RUNNER_TEMP/EzPC"
+            git -C "$RUNNER_TEMP/EzPC" remote add origin https://github.com/mpc-msri/EzPC.git
+            git -C "$RUNNER_TEMP/EzPC" sparse-checkout init --cone
+            git -C "$RUNNER_TEMP/EzPC" sparse-checkout set FSS/src
+            git -C "$RUNNER_TEMP/EzPC" fetch --depth=1 origin f24bf3e022dde3493cf0ffe3ebd92dd73936b734
+            git -C "$RUNNER_TEMP/EzPC" checkout --detach FETCH_HEAD
+            S="$RUNNER_TEMP/EzPC/FSS/src"
+            g++ -O3 -DNDEBUG -std=gnu++17 -march=native -maes -msse4.1 -mpclmul -fPIC -shared -pthread \
+              -I"$S" -I"$S/deps/cryptoTools" private-work/benchmarks/ffn_carryfree_20261127/scripts/bench_carryfree_norm_wrapper_20261127.cpp \
+              "$S/dcf.cpp" "$S/deps/cryptoTools/cryptoTools/Crypto/AES.cpp" \
+              "$S/deps/cryptoTools/cryptoTools/Crypto/PRNG.cpp" \
+              "$S/deps/cryptoTools/cryptoTools/Common/Defines.cpp" \
+              "$S/deps/cryptoTools/cryptoTools/Common/Log.cpp" \
+              -o "$RUNNER_TEMP/cf27/libbenchfss.so"
+            python3 -m venv "$RUNNER_TEMP/cf27/venv"
+            "$RUNNER_TEMP/cf27/venv/bin/python" -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+            "$RUNNER_TEMP/cf27/venv/bin/python" -m pip install --disable-pip-version-check numpy==1.26.4 pyarrow==17.0.0 pandas==2.2.3 transformers==4.41.2 datasets==2.21.0
+          } > "$RUNNER_TEMP/cf27/setup.log" 2>&1
+      - name: Matched three-way benchmark
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          TOKENIZERS_PARALLELISM: "false"
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export FFN_FSS_LIB="$RUNNER_TEMP/cf27/libbenchfss.so"
+          "$RUNNER_TEMP/cf27/venv/bin/python" private-work/benchmarks/ffn_carryfree_20261127/scripts/comet_carryfree_norm_bench_20261127.py > "$RUNNER_TEMP/cf27/run.log" 2>&1
+          grep -q '^RESULT_META=' "$RUNNER_TEMP/cf27/run.log"
+      - name: Encrypted result handoff
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/cf27"
+          cat > cert.pem <<'EOF'
+          -----BEGIN CERTIFICATE-----
+          MIIDGTCCAgGgAwIBAgIUKlJ/AXNrROTcZV3S0yXWeWt9PrUwDQYJKoZIhvcNAQEL
+          BQAwHDEaMBgGA1UEAwwRYmVuY2htYXJrLWhhbmRvZmYwHhcNMjYxMTI3MTIzMDQx
+          WhcNMjYxMjA0MTIzMDQxWjAcMRowGAYDVQQDDBFiZW5jaG1hcmstaGFuZG9mZjCC
+          ASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAKvxmLb2m4ZYYGZ6Mr+sUVAc
+          Hp6ZiOeT1XesxFyzFHkQ/l8ywFlXUSnckZVkSJHJwD8OCntobt+k6duczTHmUq2U
+          UlaI3QNdq+xWCZgfu9nqGMJQ9cPEh42PovEFyI2OOtosGHdPbMulXqs17LPAEAyI
+          sVln1QklzjU7Nj8NdGLmnS3Ey6sOrw30NuBzy2yyaG0uKazwzCXfOtvrPrPR7iKK
+          IQ7XwaZnoTN6Y1yukhh3Ka1j2CHYt46PvMMjZes0RFbAnEO2h3qNVzulpgbUJY6/
+          B8rD0DPJECKR9YXk/ehqvptDCyXMNYfjnjiOQWgryXJuULONQPnZhFqG4wVJz1MC
+          AwEAAaNTMFEwHQYDVR0OBBYEFNswwleDXm7o7rJ/sidTz0/Y3jRyMB8GA1UdIwQY
+          MBaAFNswwleDXm7o7rJ/sidTz0/Y3jRyMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI
+          hvcNAQELBQADggEBAFwevmADdfk18gRMnbOoGCHU+Xh5CWhEsFySC8PcdE2DQQ/Q
+          5AdNsR960/oz3Y4BTeBMpnhQCyHCZ6Ohwjs0Rum5RJha+TZvDTAMviZtY++UTNOW
+          4zhWsY3S40VYBW/Th/JOM7FP+HajrkkuhN6AUNDxcO2LKOiskMvIyEJr4Ij6Ioc1
+          +54SbkyX9joiKYJmmnet1UQ80zTJ5Yv/HV20gwBkFjqBpZt5kyOSN5hOaD1QAMBT
+          /nQxssJvHCtVU5/QTQHB7IFuAlB5++l0t/nPIO0jnwRmIn4ZZjJNALSWstKEOWaD
+          AxurRt/REYPAiP/HBXmHkzOB+Le26m/fP3tDUi4=
+          -----END CERTIFICATE-----
+          EOF
+          if test -f run.log && grep -q '^RESULT_META=' run.log; then
+            grep '^RESULT_META=' run.log | tail -1 > handoff.txt
+          else
+            { tail -80 setup.log || true; if test -f run.log; then tail -80 run.log; fi; } > handoff.txt
+          fi
+          gzip -c handoff.txt > handoff.gz
+          openssl cms -encrypt -binary -aes256 -in handoff.gz -outform DER -out result.der cert.pem
+          base64 -w 900 result.der | sed 's/^/SEALED_PART=/'
+      - name: Clean private workspace
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/cf27" "$RUNNER_TEMP/EzPC" private-work
