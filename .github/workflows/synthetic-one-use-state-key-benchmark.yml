@@ -13,8 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: hubugui1111-lab/certskip-comet-compare-20261009
-          ref: fcdd25a55d0eea68d604301dd441e43973e805ee
+          repository: hubugui1111-lab/tda-ppml-research
+          ref: fdfc0fd8cb69182594bdc3cb2e5e570091d2450c
           token: ${{ secrets.PRIVATE_REPO_TOKEN }}
           path: private-research
           persist-credentials: false
