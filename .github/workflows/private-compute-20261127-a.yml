@@ -26,7 +26,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/compute27"
           python3 -m venv "$RUNNER_TEMP/compute27/venv"
           "$RUNNER_TEMP/compute27/venv/bin/python" -m pip install --disable-pip-version-check torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu > "$RUNNER_TEMP/compute27/install.log" 2>&1
-          "$RUNNER_TEMP/compute27/venv/bin/python" -m pip install --disable-pip-version-check numpy==1.26.4 transformers==4.41.2 datasets==2.21.0 >> "$RUNNER_TEMP/compute27/install.log" 2>&1
+          "$RUNNER_TEMP/compute27/venv/bin/python" -m pip install --disable-pip-version-check numpy==1.26.4 pyarrow==17.0.0 pandas==2.2.3 transformers==4.41.2 datasets==2.21.0 >> "$RUNNER_TEMP/compute27/install.log" 2>&1
       - name: Read optional reference
         env:
           READ_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
